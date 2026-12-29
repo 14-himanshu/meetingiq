@@ -35,6 +35,7 @@ class Session(Base):
         nullable=False,
         default=SessionStatus.live,
     )
+    user_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
 
     transcript_lines: Mapped[list["TranscriptLine"]] = relationship(
         back_populates="session",

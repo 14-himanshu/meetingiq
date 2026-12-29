@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from core.auth import get_current_user
 from database import get_db
 from models.session import Session
 from schemas.session import SessionCreate, SessionCreateResponse, SessionDetail, SessionRead
@@ -16,9 +17,10 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 async def create_session(
     payload: SessionCreate | None = None,
     db: AsyncSession = Depends(get_db),
+    current_user: str = Depends(get_current_user),
 ) -> SessionCreateResponse:
     data = payload or SessionCreate()
-    session = Session(title=data.title, status=data.status)
+    session = Session(title=data.title, status=data.status, user_id=current_user)
     db.add(session)
     await db.commit()
     await db.refresh(session)
@@ -26,8 +28,15 @@ async def create_session(
 
 
 @router.get("", response_model=list[SessionRead])
-async def list_sessions(db: AsyncSession = Depends(get_db)) -> list[Session]:
-    result = await db.execute(select(Session).order_by(Session.created_at.desc()))
+async def list_sessions(
+    db: AsyncSession = Depends(get_db),
+    current_user: str = Depends(get_current_user),
+) -> list[Session]:
+    result = await db.execute(
+        select(Session)
+        .where(Session.user_id == current_user)
+        .order_by(Session.created_at.desc())
+    )
     return list(result.scalars().all())
 
 
@@ -35,10 +44,11 @@ async def list_sessions(db: AsyncSession = Depends(get_db)) -> list[Session]:
 async def get_session(
     session_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    current_user: str = Depends(get_current_user),
 ) -> Session:
     stmt = (
         select(Session)
-        .where(Session.id == session_id)
+        .where(Session.id == session_id, Session.user_id == current_user)
         .options(
             selectinload(Session.transcript_lines),
             selectinload(Session.action_items),
@@ -57,8 +67,12 @@ async def get_session(
 async def delete_session(
     session_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    current_user: str = Depends(get_current_user),
 ) -> None:
-    session = await db.get(Session, session_id)
+    result = await db.execute(
+        select(Session).where(Session.id == session_id, Session.user_id == current_user)
+    )
+    session = result.scalar_one_or_none()
     if session is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     await db.delete(session)

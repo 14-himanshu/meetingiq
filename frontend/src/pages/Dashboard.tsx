@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Plus, Mic, Upload, Trash2, CheckSquare, Circle, HelpCircle } from 'lucide-react'
+import { Plus, Mic, Upload, Trash2, CheckSquare, Circle, HelpCircle, LogOut } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Skeleton } from '../components/ui/skeleton'
+import { useAuth } from '../contexts/AuthContext'
 import { getSessions, createSession, deleteSession } from '../lib/api'
 
 function formatDuration(created: string): string {
@@ -19,6 +20,7 @@ function formatDuration(created: string): string {
 export default function Dashboard() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { user, signOut } = useAuth()
   const [showModal, setShowModal] = useState(false)
 
   const { data: sessions, isLoading } = useQuery({
@@ -51,10 +53,39 @@ export default function Dashboard() {
           <h1 className="text-xl font-bold">MeetingIQ</h1>
           <p className="text-xs text-muted-foreground">AI Meeting Intelligence</p>
         </div>
-        <Button onClick={() => setShowModal(true)} className="gap-2">
-          <Plus className="h-4 w-4" />
-          New Meeting
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button onClick={() => setShowModal(true)} className="gap-2">
+            <Plus className="h-4 w-4" />
+            New Meeting
+          </Button>
+          {user && (
+            <div className="flex items-center gap-2 pl-3 border-l">
+              {user.user_metadata?.avatar_url ? (
+                <img
+                  src={user.user_metadata.avatar_url}
+                  alt={user.email || 'User'}
+                  className="h-8 w-8 rounded-full object-cover"
+                />
+              ) : (
+                <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
+                  {(user.email || 'U')[0].toUpperCase()}
+                </div>
+              )}
+              <span className="hidden sm:inline text-xs text-muted-foreground max-w-[160px] truncate">
+                {user.email}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={signOut}
+                className="gap-1.5"
+              >
+                <LogOut className="h-4 w-4" />
+                Logout
+              </Button>
+            </div>
+          )}
+        </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-6 py-8">
