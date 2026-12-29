@@ -1,8 +1,10 @@
 import axios from 'axios'
 
-const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+const BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
-const api = axios.create({ baseURL: API_BASE })
+const api = axios.create({ baseURL: BASE_URL })
+
+export const API_BASE = BASE_URL
 
 export interface Session {
   id: string

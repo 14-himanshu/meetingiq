@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { TranscriptLine, ActionItem, Decision, OpenQuestion } from '../lib/api'
+import { API_BASE } from '../lib/api'
 
 interface SSEState {
   transcript: TranscriptLine[]
@@ -35,8 +36,7 @@ export function useSSE(sessionId: string | null) {
 
     function connect() {
       if (closedByClient.current) return
-      const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
-      const es = new EventSource(`${apiBase}/stream/${sessionId}`)
+      const es = new EventSource(`${API_BASE}/stream/${sessionId}`)
       esRef.current = es
 
       es.onopen = () => {

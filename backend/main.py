@@ -10,17 +10,16 @@ load_dotenv()
 
 app = FastAPI(title="MeetingIQ API", version="0.1.0")
 
-allowed_origins = [
+origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    os.getenv("FRONTEND_URL", "").rstrip("/"),
 ]
-frontend_url = os.getenv("FRONTEND_URL", "").rstrip("/")
-if frontend_url:
-    allowed_origins.append(frontend_url)
+origins = [o for o in origins if o]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
