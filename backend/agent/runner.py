@@ -10,6 +10,7 @@ from models.session import (
     ActionItem as ActionItemModel,
     Decision as DecisionModel,
     OpenQuestion as OpenQuestionModel,
+    Session as SessionModel,
     TranscriptLine,
 )
 
@@ -128,6 +129,11 @@ async def save_extractions(
         q = result.scalar_one_or_none()
         if q:
             q.resolved = True
+
+    if extractions.summary:
+        session = await db.get(SessionModel, sid)
+        if session:
+            session.summary = extractions.summary
 
     await db.commit()
 

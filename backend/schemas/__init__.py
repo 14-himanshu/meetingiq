@@ -1,21 +1,33 @@
 from schemas.session import (
     ActionItemRead,
+    ActionItemUpdate,
+    ChatMessageRead,
+    ChatRequest,
     DecisionRead,
+    EmailSummaryRequest,
     OpenQuestionRead,
+    SearchResult,
     SessionCreate,
     SessionCreateResponse,
     SessionDetail,
     SessionRead,
+    SessionUpdate,
     TranscriptLineRead,
 )
 
 __all__ = [
     "ActionItemRead",
+    "ActionItemUpdate",
+    "ChatMessageRead",
+    "ChatRequest",
     "DecisionRead",
+    "EmailSummaryRequest",
     "OpenQuestionRead",
+    "SearchResult",
     "SessionCreate",
     "SessionCreateResponse",
     "SessionDetail",
     "SessionRead",
+    "SessionUpdate",
     "TranscriptLineRead",
 ]

@@ -1,23 +1,36 @@
-const COLORS = [
-  { bg: 'bg-blue-100 text-blue-800', dot: 'bg-blue-500' },
-  { bg: 'bg-green-100 text-green-800', dot: 'bg-green-500' },
-  { bg: 'bg-purple-100 text-purple-800', dot: 'bg-purple-500' },
-  { bg: 'bg-orange-100 text-orange-800', dot: 'bg-orange-500' },
-  { bg: 'bg-pink-100 text-pink-800', dot: 'bg-pink-500' },
-  { bg: 'bg-teal-100 text-teal-800', dot: 'bg-teal-500' },
+const SPEAKER_BORDERS = [
+  { border: 'border-l-indigo-500', text: 'text-indigo-300', dot: 'bg-indigo-500' },
+  { border: 'border-l-emerald-500', text: 'text-emerald-300', dot: 'bg-emerald-500' },
+  { border: 'border-l-amber-500', text: 'text-amber-300', dot: 'bg-amber-500' },
+  { border: 'border-l-sky-500', text: 'text-sky-300', dot: 'bg-sky-500' },
+  { border: 'border-l-rose-500', text: 'text-rose-300', dot: 'bg-rose-500' },
+  { border: 'border-l-teal-500', text: 'text-teal-300', dot: 'bg-teal-500' },
 ]
 
 const speakerMap = new Map<string, number>()
 
 export function getSpeakerColor(speaker: string) {
   if (!speakerMap.has(speaker)) {
-    speakerMap.set(speaker, speakerMap.size % COLORS.length)
+    speakerMap.set(speaker, speakerMap.size % SPEAKER_BORDERS.length)
   }
-  return COLORS[speakerMap.get(speaker)!]
+  return SPEAKER_BORDERS[speakerMap.get(speaker)!]
+}
+
+export function getTagStyle(_tag?: string) {
+  return 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700'
 }
 
 export function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60)
   const s = Math.floor(seconds % 60)
   return `${m}:${s.toString().padStart(2, '0')}`
+}
+
+export function formatDuration(seconds: number | null | undefined): string {
+  if (!seconds || seconds <= 0) return '—'
+  if (seconds < 60) return `${Math.round(seconds)}s`
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  if (h > 0) return `${h}h ${m}m`
+  return `${m}m`
 }

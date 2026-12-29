@@ -1,193 +1,262 @@
-import { motion, AnimatePresence } from 'framer-motion'
-import { CheckSquare, Circle, HelpCircle, FileText } from 'lucide-react'
+import { useState } from 'react'
+import { IconSquare, IconSquareCheck } from '@tabler/icons-react'
 import { Skeleton } from './ui/skeleton'
-import type { ActionItem, Decision, OpenQuestion } from '../lib/api'
+import { ChatTab } from './ChatTab'
+import type { ActionItem, ChatMessage, Decision, OpenQuestion } from '../lib/api'
 
 interface Props {
+  sessionId: string
   actionItems: ActionItem[]
   decisions: Decision[]
   questions: OpenQuestion[]
   summary: string
+  chatMessages: ChatMessage[]
+  speakers?: Record<string, string>
   isAnalyzing: boolean
+  onToggleActionItem?: (itemId: string, completed: boolean) => void
 }
 
-function CardWrapper({
-  children,
-  delay = 0,
-}: {
-  children: React.ReactNode
-  delay?: number
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay }}
-    >
-      {children}
-    </motion.div>
+type TabKey = 'actions' | 'decisions' | 'questions' | 'summary' | 'chat'
+
+function renderInline(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g)
+  return parts.map((p, i) =>
+    p.startsWith('**') && p.endsWith('**') ? (
+      <strong key={i} className="font-medium text-zinc-100">
+        {p.slice(2, -2)}
+      </strong>
+    ) : (
+      p
+    )
   )
 }
 
+function MarkdownSummary({ content }: { content: string }) {
+  const blocks = content.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  const nodes: React.ReactNode[] = []
+  let bullets: string[] = []
+
+  const flushBullets = (keyPrefix: string) => {
+    if (bullets.length === 0) return
+    nodes.push(
+      <ul key={keyPrefix} className="list-disc pl-5 space-y-1.5 text-sm text-[#94A3B8]">
+        {bullets.map((b, i) => (
+          <li key={i}>{renderInline(b)}</li>
+        ))}
+      </ul>
+    )
+    bullets = []
+  }
+
+  blocks.forEach((line, idx) => {
+    if (line.startsWith('### ')) {
+      flushBullets(`b-${idx}`)
+      nodes.push(
+        <h3 key={`h3-${idx}`} className="text-xs font-semibold uppercase tracking-wider text-zinc-200 pt-2">
+          {line.slice(4)}
+        </h3>
+      )
+    } else if (line.startsWith('## ')) {
+      flushBullets(`b-${idx}`)
+      nodes.push(
+        <h3 key={`h2-${idx}`} className="text-sm font-semibold text-white pt-2">
+          {line.slice(3)}
+        </h3>
+      )
+    } else if (line.startsWith('- ') || line.startsWith('* ')) {
+      bullets.push(line.slice(2))
+    } else {
+      flushBullets(`b-${idx}`)
+      nodes.push(
+        <p key={`p-${idx}`} className="text-sm text-[#94A3B8] leading-relaxed">
+          {renderInline(line)}
+        </p>
+      )
+    }
+  })
+  flushBullets('b-end')
+
+  return <div className="space-y-3">{nodes}</div>
+}
+
 export function IntelligencePanel({
+  sessionId,
   actionItems,
   decisions,
   questions,
   summary,
+  chatMessages,
+  speakers = {},
   isAnalyzing,
+  onToggleActionItem,
 }: Props) {
+  const [tab, setTab] = useState<TabKey>('actions')
+
+  const tabs: { key: TabKey; label: string; count?: number }[] = [
+    { key: 'actions', label: 'Actions', count: actionItems.length },
+    { key: 'decisions', label: 'Decisions', count: decisions.length },
+    {
+      key: 'questions',
+      label: 'Questions',
+      count: questions.filter((q) => !q.resolved).length,
+    },
+    { key: 'summary', label: 'Summary' },
+    { key: 'chat', label: 'Chat' },
+  ]
+
+  const resolveSpeaker = (label: string | null) =>
+    label ? speakers[label] || label : null
+
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-4 py-3 border-b">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          Intelligence
-        </h2>
+    <div className="flex flex-col h-full bg-[#09090B]">
+      {/* Underline tabs */}
+      <div className="px-4 border-b border-zinc-800/70 flex items-center gap-5 overflow-x-auto">
+        {tabs.map((t) => {
+          const active = tab === t.key
+          return (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`relative py-3 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${
+                active
+                  ? 'border-indigo-500 text-white'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              {t.label}
+              {typeof t.count === 'number' && t.count > 0 && (
+                <span className="ml-1.5 text-[10px] font-mono text-zinc-500">
+                  {t.count}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        {(summary || isAnalyzing) && (
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                Summary
-              </span>
+      {tab === 'chat' ? (
+        <div className="flex-1 overflow-hidden">
+          <ChatTab sessionId={sessionId} initialMessages={chatMessages} />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto px-5 py-4 pb-24">
+          {tab === 'summary' && (
+            <div>
+              {isAnalyzing && !summary ? (
+                <Skeleton className="h-24 w-full bg-zinc-900" />
+              ) : summary ? (
+                <MarkdownSummary content={summary} />
+              ) : (
+                <p className="text-xs text-zinc-500 text-center py-12">
+                  No summary yet
+                </p>
+              )}
             </div>
-            {isAnalyzing && !summary ? (
-              <Skeleton className="h-16 w-full" />
-            ) : (
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {summary}
-              </p>
-            )}
-          </div>
-        )}
+          )}
 
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <CheckSquare className="h-4 w-4 text-blue-500" />
-            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Action Items
-            </span>
-            {actionItems.length > 0 && (
-              <span className="ml-auto text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
-                {actionItems.length}
-              </span>
-            )}
-          </div>
-          <div className="space-y-2">
-            {isAnalyzing && actionItems.length === 0 && (
-              <Skeleton className="h-14 w-full" />
-            )}
-            {actionItems.length === 0 && !isAnalyzing && (
-              <p className="text-xs text-muted-foreground">No action items yet</p>
-            )}
-            <AnimatePresence>
-              {actionItems.map((item, i) => (
-                <CardWrapper key={item.id} delay={i * 0.05}>
-                  <div className="border-l-2 border-blue-400 pl-3 py-2 rounded-r bg-blue-50/50">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold">{item.person}</span>
+          {tab === 'actions' && (
+            <div className="divide-y divide-zinc-800/60">
+              {isAnalyzing && actionItems.length === 0 && (
+                <Skeleton className="h-14 w-full bg-zinc-900" />
+              )}
+              {actionItems.length === 0 && !isAnalyzing && (
+                <p className="text-xs text-zinc-500 text-center py-12">
+                  No action items yet
+                </p>
+              )}
+              {actionItems.map((item) => (
+                <div
+                  key={item.id}
+                  onClick={() => onToggleActionItem?.(item.id, !item.completed)}
+                  className="py-3 flex items-start gap-3 hover:bg-zinc-900/50 px-2 -mx-2 rounded-md cursor-pointer transition-colors"
+                >
+                  {item.completed ? (
+                    <IconSquareCheck className="h-4 w-4 text-indigo-400 mt-0.5 flex-shrink-0" stroke={1.8} />
+                  ) : (
+                    <IconSquare className="h-4 w-4 text-zinc-600 mt-0.5 flex-shrink-0" stroke={1.6} />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p
+                      className={`text-sm ${
+                        item.completed
+                          ? 'line-through text-zinc-500'
+                          : 'text-zinc-200'
+                      }`}
+                    >
+                      {item.task}
+                    </p>
+                    <div className="flex items-center gap-2.5 mt-1 text-xs text-zinc-500">
+                      <span>{resolveSpeaker(item.person) || 'Unassigned'}</span>
                       {item.deadline && (
-                        <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
-                          {item.deadline}
+                        <span className="font-mono text-[11px]">
+                          Due {item.deadline}
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-muted-foreground mt-0.5">
-                      {item.task}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === 'decisions' && (
+            <div className="divide-y divide-zinc-800/60">
+              {isAnalyzing && decisions.length === 0 && (
+                <Skeleton className="h-14 w-full bg-zinc-900" />
+              )}
+              {decisions.length === 0 && !isAnalyzing && (
+                <p className="text-xs text-zinc-500 text-center py-12">
+                  No decisions yet
+                </p>
+              )}
+              {decisions.map((d) => (
+                <div key={d.id} className="py-3 border-l-2 border-emerald-500/60 pl-3.5 my-1">
+                  <p className="text-sm text-zinc-200">{d.decision_text}</p>
+                  {d.made_by && (
+                    <p className="text-xs text-zinc-500 mt-1">
+                      {resolveSpeaker(d.made_by)}
                     </p>
-                  </div>
-                </CardWrapper>
+                  )}
+                </div>
               ))}
-            </AnimatePresence>
-          </div>
-        </div>
+            </div>
+          )}
 
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <Circle className="h-4 w-4 text-green-500" />
-            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Decisions
-            </span>
-            {decisions.length > 0 && (
-              <span className="ml-auto text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
-                {decisions.length}
-              </span>
-            )}
-          </div>
-          <div className="space-y-2">
-            {isAnalyzing && decisions.length === 0 && (
-              <Skeleton className="h-12 w-full" />
-            )}
-            {decisions.length === 0 && !isAnalyzing && (
-              <p className="text-xs text-muted-foreground">No decisions yet</p>
-            )}
-            <AnimatePresence>
-              {decisions.map((d, i) => (
-                <CardWrapper key={d.id} delay={i * 0.05}>
-                  <div className="border-l-2 border-green-400 pl-3 py-2 rounded-r bg-green-50/50">
-                    <p className="text-sm">{d.decision_text}</p>
-                    {d.made_by && (
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        by {d.made_by}
-                      </p>
-                    )}
-                  </div>
-                </CardWrapper>
-              ))}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <HelpCircle className="h-4 w-4 text-amber-500" />
-            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Open Questions
-            </span>
-            {questions.filter((q) => !q.resolved).length > 0 && (
-              <span className="ml-auto text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">
-                {questions.filter((q) => !q.resolved).length}
-              </span>
-            )}
-          </div>
-          <div className="space-y-2">
-            {isAnalyzing && questions.length === 0 && (
-              <Skeleton className="h-12 w-full" />
-            )}
-            {questions.length === 0 && !isAnalyzing && (
-              <p className="text-xs text-muted-foreground">No open questions yet</p>
-            )}
-            <AnimatePresence>
-              {questions.map((q, i) => (
-                <CardWrapper key={q.id} delay={i * 0.05}>
-                  <div
-                    className={`border-l-2 pl-3 py-2 rounded-r transition-all ${
-                      q.resolved
-                        ? 'border-gray-300 bg-gray-50/50 opacity-50'
-                        : 'border-amber-400 bg-amber-50/50'
+          {tab === 'questions' && (
+            <div className="divide-y divide-zinc-800/60">
+              {isAnalyzing && questions.length === 0 && (
+                <Skeleton className="h-14 w-full bg-zinc-900" />
+              )}
+              {questions.length === 0 && !isAnalyzing && (
+                <p className="text-xs text-zinc-500 text-center py-12">
+                  No open questions yet
+                </p>
+              )}
+              {questions.map((q) => (
+                <div
+                  key={q.id}
+                  className={`py-3 border-l-2 pl-3.5 my-1 ${
+                    q.resolved ? 'border-zinc-700 opacity-50' : 'border-amber-500/60'
+                  }`}
+                >
+                  <p
+                    className={`text-sm ${
+                      q.resolved ? 'line-through text-zinc-500' : 'text-zinc-200'
                     }`}
                   >
-                    <p
-                      className={`text-sm ${
-                        q.resolved ? 'line-through text-muted-foreground' : ''
-                      }`}
-                    >
-                      {q.question_text}
+                    {q.question_text}
+                  </p>
+                  {q.raised_by && (
+                    <p className="text-xs text-zinc-500 mt-1">
+                      {resolveSpeaker(q.raised_by)}
                     </p>
-                    {q.raised_by && (
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        raised by {q.raised_by}
-                      </p>
-                    )}
-                  </div>
-                </CardWrapper>
+                  )}
+                </div>
               ))}
-            </AnimatePresence>
-          </div>
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </div>
   )
 }

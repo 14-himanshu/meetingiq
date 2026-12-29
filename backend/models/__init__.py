@@ -1,5 +1,6 @@
 from models.session import (
     ActionItem,
+    ChatMessage,
     Decision,
     OpenQuestion,
     Session,
@@ -9,6 +10,7 @@ from models.session import (
 
 __all__ = [
     "ActionItem",
+    "ChatMessage",
     "Decision",
     "OpenQuestion",
     "Session",

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -36,6 +36,9 @@ class Session(Base):
         default=SessionStatus.live,
     )
     user_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    speakers: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict)
 
     transcript_lines: Mapped[list["TranscriptLine"]] = relationship(
         back_populates="session",
@@ -43,13 +46,24 @@ class Session(Base):
         order_by="TranscriptLine.timestamp_seconds",
     )
     action_items: Mapped[list["ActionItem"]] = relationship(
-        back_populates="session", cascade="all, delete-orphan"
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ActionItem.created_at",
     )
     decisions: Mapped[list["Decision"]] = relationship(
-        back_populates="session", cascade="all, delete-orphan"
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="Decision.created_at",
     )
     open_questions: Mapped[list["OpenQuestion"]] = relationship(
-        back_populates="session", cascade="all, delete-orphan"
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="OpenQuestion.created_at",
+    )
+    chat_messages: Mapped[list["ChatMessage"]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.created_at",
     )
 
 
@@ -91,6 +105,7 @@ class ActionItem(Base):
     task: Mapped[str] = mapped_column(Text, nullable=False)
     deadline: Mapped[str | None] = mapped_column(String(255), nullable=True)
     quote: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -141,3 +156,24 @@ class OpenQuestion(Base):
     )
 
     session: Mapped[Session] = relationship(back_populates="open_questions")
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    session: Mapped[Session] = relationship(back_populates="chat_messages")

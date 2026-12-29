@@ -9,7 +9,9 @@ from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_FORMATS = {".mp3", ".mp4", ".wav", ".m4a", ".ogg", ".webm", ".flac"}
+SUPPORTED_AUDIO_FORMATS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}
+SUPPORTED_VIDEO_FORMATS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
+SUPPORTED_FORMATS = SUPPORTED_AUDIO_FORMATS | SUPPORTED_VIDEO_FORMATS
 
 
 class TranscriptSegment(BaseModel):
@@ -37,6 +39,18 @@ def _validate_format(file_path: str) -> None:
         raise UnsupportedFormatError(f"Unsupported format '{ext}'.")
 
 
+def _extract_video_audio(input_path: str) -> str:
+    output_path = input_path.rsplit(".", 1)[0] + "_extracted.wav"
+    result = subprocess.run(
+        ["ffmpeg", "-y", "-i", input_path, "-vn", "-acodec", "pcm_s16le", output_path],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise TranscriptionError(f"Video audio extraction failed: {result.stderr}")
+    return output_path
+
+
 def _convert_to_mp3(input_path: str) -> str:
     output_path = input_path.rsplit(".", 1)[0] + "_converted.mp3"
     result = subprocess.run(
@@ -47,6 +61,29 @@ def _convert_to_mp3(input_path: str) -> str:
     if result.returncode != 0:
         raise TranscriptionError(f"ffmpeg conversion failed: {result.stderr}")
     return output_path
+
+
+def _get_audio_duration(file_path: str) -> float | None:
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                file_path,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return round(float(result.stdout.strip()), 2)
+    except Exception:
+        pass
+    return None
 
 
 def _parse_segments(response) -> list[TranscriptSegment]:
@@ -114,40 +151,60 @@ class TranscriptionService:
             raise EmptyAudioError("No speech detected.")
         return segments
 
-    async def transcribe_file(self, file_path: str) -> list[TranscriptSegment]:
+    async def transcribe_file(
+        self, file_path: str, is_video: bool = False
+    ) -> list[TranscriptSegment]:
         _validate_format(file_path)
         if not os.path.exists(file_path) or os.path.getsize(file_path) == 0:
             raise EmptyAudioError("No speech detected.")
+
+        ext = Path(file_path).suffix.lower()
+        extracted_wav: str | None = None
         mp3_path: str | None = None
         try:
+            source_audio = file_path
+            if is_video or ext in SUPPORTED_VIDEO_FORMATS:
+                extracted_wav = _extract_video_audio(file_path)
+                source_audio = extracted_wav
+
             mp3_path = (
-                file_path
-                if Path(file_path).suffix.lower() == ".mp3"
-                else _convert_to_mp3(file_path)
+                source_audio
+                if Path(source_audio).suffix.lower() == ".mp3"
+                else _convert_to_mp3(source_audio)
             )
             return await self._transcribe_path(mp3_path)
         finally:
+            if extracted_wav and os.path.exists(extracted_wav):
+                os.remove(extracted_wav)
             if mp3_path and mp3_path != file_path and os.path.exists(mp3_path):
                 os.remove(mp3_path)
 
     async def transcribe_chunk(
-        self, audio_bytes: bytes, mime_type: str = "audio/webm"
+        self, audio_bytes: bytes, mime_type: str = "audio/webm", speaker: str = "Speaker 1"
     ) -> list[TranscriptSegment]:
         if not audio_bytes:
             return []
+        clean_mime = mime_type.split(";", 1)[0].strip().lower()
         ext = {
             "audio/webm": ".webm",
+            "video/webm": ".webm",
             "audio/ogg": ".ogg",
             "audio/wav": ".wav",
+            "audio/x-wav": ".wav",
             "audio/mp4": ".mp4",
-        }.get(mime_type, ".webm")
+            "audio/mpeg": ".mp3",
+            "audio/mp3": ".mp3",
+        }.get(clean_mime, ".webm")
         with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
             tmp.write(audio_bytes)
             tmp_path = tmp.name
         try:
             mp3_path = _convert_to_mp3(tmp_path)
             try:
-                return await self._transcribe_path(mp3_path)
+                segments = await self._transcribe_path(mp3_path)
+                for seg in segments:
+                    seg.speaker = speaker
+                return segments
             except EmptyAudioError:
                 return []
             finally:

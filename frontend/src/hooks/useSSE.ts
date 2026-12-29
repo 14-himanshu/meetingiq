@@ -8,6 +8,8 @@ interface SSEState {
   decisions: Decision[]
   questions: OpenQuestion[]
   summary: string
+  title: string | null
+  tags: string[]
   status: 'idle' | 'processing' | 'analyzing' | 'done' | 'error'
   error: string | null
   isConnected: boolean
@@ -20,6 +22,8 @@ export function useSSE(sessionId: string | null) {
     decisions: [],
     questions: [],
     summary: '',
+    title: null,
+    tags: [],
     status: 'idle',
     error: null,
     isConnected: false,
@@ -87,16 +91,21 @@ export function useSSE(sessionId: string | null) {
         setState((s) => ({ ...s, summary: d.text }))
       })
 
+      es.addEventListener('title_updated', (e) => {
+        const d = JSON.parse((e as MessageEvent).data)
+        setState((s) => ({ ...s, title: d.title }))
+      })
+
+      es.addEventListener('tags_updated', (e) => {
+        const d = JSON.parse((e as MessageEvent).data)
+        setState((s) => ({ ...s, tags: d.tags || [] }))
+      })
+
       es.addEventListener('error', (e) => {
         if (e instanceof MessageEvent && e.data) {
           const d = JSON.parse(e.data)
           setState((s) => ({ ...s, status: 'error', error: d.message }))
         }
-      })
-
-      es.addEventListener('error_event', (e) => {
-        const d = JSON.parse((e as MessageEvent).data)
-        setState((s) => ({ ...s, status: 'error', error: d.message }))
       })
 
       es.addEventListener('done', () => {

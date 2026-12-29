@@ -26,7 +26,12 @@ class ActionItemRead(BaseModel):
     task: str
     deadline: str | None = None
     quote: str | None = None
+    completed: bool = False
     created_at: datetime
+
+
+class ActionItemUpdate(BaseModel):
+    completed: bool
 
 
 class DecisionRead(BaseModel):
@@ -52,9 +57,35 @@ class OpenQuestionRead(BaseModel):
     created_at: datetime
 
 
+class ChatMessageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    session_id: uuid.UUID
+    role: str
+    content: str
+    created_at: datetime
+
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+class EmailSummaryRequest(BaseModel):
+    recipients: list[str]
+
+
 class SessionCreate(BaseModel):
     title: str = "Untitled Meeting"
     status: SessionStatus = SessionStatus.live
+
+
+class SessionUpdate(BaseModel):
+    title: str | None = None
+    status: SessionStatus | None = None
+    duration_seconds: float | None = None
+    tags: list[str] | None = None
+    speakers: dict[str, str] | None = None
 
 
 class SessionCreateResponse(BaseModel):
@@ -69,6 +100,14 @@ class SessionRead(BaseModel):
     created_at: datetime
     duration_seconds: float | None = None
     status: SessionStatus
+    summary: str | None = None
+    tags: list[str] = []
+    speakers: dict[str, str] = {}
+    action_item_count: int = 0
+    completed_action_item_count: int = 0
+    decision_count: int = 0
+    open_question_count: int = 0
+    speaker_count: int = 0
 
 
 class SessionDetail(SessionRead):
@@ -76,3 +115,13 @@ class SessionDetail(SessionRead):
     action_items: list[ActionItemRead] = []
     decisions: list[DecisionRead] = []
     open_questions: list[OpenQuestionRead] = []
+    chat_messages: list[ChatMessageRead] = []
+
+
+class SearchResult(BaseModel):
+    id: uuid.UUID
+    title: str
+    created_at: datetime
+    excerpt: str
+    match_type: str
+    tags: list[str] = []
